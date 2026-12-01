@@ -145,7 +145,7 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
    - Line 1: Full cover subject (`[PATCH 0/N] ...` or `[RFC PATCH 0/N] ...`), followed by a blank line, then hard-wrapped (<= 72 chars) ASCII prose:
      - Motivation and context (for RFCs: explicitly state it is an RFC, cite relevant discussions such as LPC, and list concrete specification points seeking feedback).
      - Concise design summary & patch overview.
-     - For `v2+`: include a `Changes in v<N>:` summary right after the intro paragraph.
+     - For `v2+`: include a `Changes in v<N>:` summary right after the intro paragraph. Keep each bullet concise (**at most 3 lines**, <= 72 chars/line), stating *what changed*; place detailed rationales in reply drafts to the previous review emails.
 3. **Stage via `scripts/series_helper.py stage`**:
    - Pass `--subject-prefix "RFC PATCH"` for RFCs or `"PATCH"` for regular series.
    - Always pass `--replace-existing` when updating an unsent draft queue for the same `series_key` so stale duplicate drafts are cleanly replaced.
@@ -173,17 +173,23 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 4. **Re-Run All Phase 2 Gates**:
    - Re-run `check-ascii`, `checkpatch.pl`, build/unit/QEMU tests, AND **re-run `linux-sashiko-review`** on the updated series. Fix any newly surfaced valid findings before staging!
 5. **Prepare Per-Patch `Changes in v<N>:` Notes (`.kdev/series/<slug>/v<N>-notes.json`)**:
-   - Keep Git commit messages clean (do **not** embed `---\nChanges in vN:` inside Git commit messages).
-   - Create a JSON map keyed by 1-based patch index containing concise bullets only for patches modified in `v<N>`:
+   - **Brevity Rule (`<= 3 lines per bullet`)**: Every `Changes in v<N>:` bullet (in both per-patch notes and the cover letter) MUST be **at most 3 lines** (<= 72 chars/line) and state concisely *what changed*. Do **not** embed long root-cause analyses or design rationales inside `Changes in v<N>:` — put those explanations in reply drafts to the previous Sashiko/LKML review emails (Step 7).
+   - For fresh series, keep Git commit messages clean (do **not** embed `---\nChanges in vN:` inside Git commit messages) and create a JSON map keyed by 1-based patch index containing concise bullets only for patches modified in `v<N>`:
      ```json
      {
        "1": " - Track each open brace's source position in open_brace_pos[]...",
        "2": " - Fall back to index 0 in setup_boot_config() under CONFIG_BOOT_CONFIG_FORCE=y..."
      }
      ```
-   - `series_helper.py stage --version <N> --notes-json ...` automatically injects `Changes in v<N>:` right after `---` (between `Signed-off-by:` and the diffstat), so `git am` strips it cleanly while LKML reviewers and Sashiko see exact per-patch deltas.
+     `series_helper.py stage --version <N> --notes-json ...` automatically injects `Changes in v<N>:` right after `---` (between `Signed-off-by:` and the diffstat), so `git am` strips it cleanly while LKML reviewers and Sashiko see exact per-patch deltas.
+   - If a long-running branch already stores historical `---\nChanges in v<k>:` sections inside Git commit messages (e.g., migrated from StGit), prepend the concise `Changes in v<N>:` entries consistently and omit `--notes-json` during staging to avoid duplicate sections.
 6. **Stage `v<N>` as a Fresh Top-Level Thread**:
    - Per LKML convention, post `v2+` as a new top-level thread (omit `--in-reply-to`) with `--version <N>` and `series_key "<branch>:v<N>"`.
+7. **Draft Inline Replies to Previous Sashiko / LKML Reviews**:
+   - Whenever `v<N>` addresses findings from upstream Sashiko (`sashiko-bot@kernel.org`) or human LKML reviewers on `v<N-1>`, stage inline ASCII reply drafts into UndineD `Drafts` via `undine` MCP `write_draft_message` with `in_reply_to="<review-message-id>"` and `append_signature=false` (never sending over SMTP).
+   - `write_draft_message` automatically derives `To`, `Cc`, `Subject`, `In-Reply-To`, and `References` from the target review email.
+   - Quote each finding concisely (`> `) and explain the detailed rationale, edge-case analysis, and how `v<N>` resolves it (or why a finding was deferred/declined).
+   - Report the reply `draft_id` table alongside the staged `v<N>` series so the user can review and send both from the UndineD Web UI.
 
 ---
 
@@ -201,3 +207,4 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 4. **Running `get_maintainer.pl` without `--nogit --nogit-fallback` on large series**: Scanning full kernel git history across 20+ files can stall for minutes; pass `--nogit --nogit-fallback` for fast MAINTAINERS resolution.
 5. **Embedding `---` / `Changes in vN:` inside Git commit messages**: Inject per-patch changelogs after `---` at `format-patch` staging time via `--notes-json` instead so the Git commits themselves remain clean.
 6. **Ignoring `Low` local Sashiko findings**: Public `sashiko.dev` reviews every LKML post automatically; fixing valid local findings upfront avoids avoidable v2/v3 churn.
+7. **Writing lengthy (> 3 line) rationales in `Changes in v<N>:`**: Keep every `Changes in v<N>:` bullet within 3 lines describing only *what changed*, and stage separate inline reply drafts via `write_draft_message` to the previous Sashiko or LKML review emails to explain *why*.
