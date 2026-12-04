@@ -154,6 +154,17 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
    - Call `undine` MCP `get_email` on the staged cover letter and at least one updated patch to confirm `to_addr`, `cc_addr`, `subject`, `in_reply_to`, raw `\t` indentation, and `Changes in vN:` placement.
    - Report the `series_id`, `draft_id` table, and `http://127.0.0.1:8080/#series/<series_id>` URL so the user can review and send manually in the UndineD Web UI.
 
+### Kernel Patch Commit Message & Standalone Fix Rules
+
+1. **Commit Message Structure (Why Detailed, How Concise)**:
+   - Explain *what problem occurs*, *why it happens* (root cause / failure path), and the *intent of the fix* thoroughly.
+   - Keep *how the fix is implemented* to **2-3 concise lines** — do not narrate the code diff line-by-line (the patch itself already shows the code).
+2. **Split Pre-Existing Bug Fixes from Feature Series**:
+   - When review or verification uncovers a pre-existing upstream bug fix (needing `Fixes:` and `Cc: stable@vger.kernel.org` and targeting a `*-fixes` branch such as `linux-trace/trace/fixes`), split it onto its own standalone fix branch rather than bundling it into a feature series, since fixes and features follow different merge timelines.
+   - Keep `Cc: stable@vger.kernel.org` inside the commit message trailer only (do not add `stable@vger.kernel.org` to the SMTP `Cc:` header).
+3. **Standalone Patch Staging (`--no-cover`)**:
+   - When staging a single patch without a cover letter (`--no-cover`), `series_helper.py stage` automatically moves `base-commit:` (and any `prerequisite-patch-id:` lines) inside the `-- ` signature block (e.g., `-- \nAuthor <email>\nbase-commit: <sha>`).
+
 ---
 
 ### Phase 4: Review Feedback Triage & Version Iteration (`v2..vN`)
@@ -208,3 +219,5 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 5. **Embedding `---` / `Changes in vN:` inside Git commit messages**: Inject per-patch changelogs after `---` at `format-patch` staging time via `--notes-json` instead so the Git commits themselves remain clean.
 6. **Ignoring `Low` local Sashiko findings**: Public `sashiko.dev` reviews every LKML post automatically; fixing valid local findings upfront avoids avoidable v2/v3 churn.
 7. **Writing lengthy (> 3 line) rationales in `Changes in v<N>:`**: Keep every `Changes in v<N>:` bullet within 3 lines describing only *what changed*, and stage separate inline reply drafts via `write_draft_message` to the previous Sashiko or LKML review emails to explain *why*.
+8. **Over-explaining code diffs in kernel commit messages**: Detail the problem, root cause, and fix intent, but keep the description of *how* it was fixed to 2-3 lines.
+9. **Bundling pre-existing `Fixes:` / `Cc: stable` patches into a feature series**: Split them onto a dedicated `*-fixes` branch and stage separately with `--no-cover` (keeping `base-commit:` inside the `-- ` signature block).

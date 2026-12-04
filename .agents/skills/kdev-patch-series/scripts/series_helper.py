@@ -334,6 +334,18 @@ def parse_formatted_patch(
             note_block = f"Changes in v{version}:\n{note_block}"
         body = body[: pos + len(marker)] + note_block + "\n\n" + body[pos + len(marker) :]
 
+    if not is_cover:
+        # When staging without a cover letter (--no-cover), git format-patch
+        # places base-commit: before '-- '. Move it inside the signature block.
+        m_base = re.search(
+            r"\n\n((?:base-commit: [0-9a-f]+\n)(?:prerequisite-patch-id: [0-9a-f]+\n)*)-- \n([^\n]+)\n?$",
+            body,
+        )
+        if m_base:
+            base_block = m_base.group(1)
+            sig_line = signature if signature else m_base.group(2)
+            body = body[: m_base.start()] + f"\n-- \n{sig_line}\n{base_block}"
+
     msg: dict[str, object] = {
         "index": index,
         "is_cover_letter": is_cover,
@@ -420,7 +432,7 @@ def call_undined_stage(undined_bin: str, payload: dict[str, object]) -> dict:
 
 
 def cmd_stage(args: argparse.Namespace) -> int:
-    repo = args.repo
+    repo = str(Path(args.repo).resolve())
     base_sha = subprocess.check_output(
         ["git", "-C", repo, "rev-parse", "--verify", args.base],
         text=True,
@@ -433,7 +445,7 @@ def cmd_stage(args: argparse.Namespace) -> int:
             text=True,
         ).strip()
 
-    staging_dir = Path(args.staging_dir)
+    staging_dir = Path(args.staging_dir).resolve()
     if staging_dir.exists():
         shutil.rmtree(staging_dir)
     staging_dir.mkdir(parents=True, exist_ok=True)
