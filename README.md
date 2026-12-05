@@ -170,6 +170,7 @@ Once installed, open the Command Palette (`Ctrl+Shift+P`) and run:
 │   ├── kdev-patch-series/          # Patch series preflight, UndineD staging & v2+ iteration
 │   ├── kdev-patch-triage/          # UndineD TODO folder patch triage & $cl_1-$cl_3/$cl_5 tagging
 │   ├── kdev-pull-request/          # Maintainer pull request draft generator
+│   ├── kdev-stgit-import/          # Message-ID to StGit branch patch importer (importpatch.sh workflow)
 │   └── linux-sashiko-review/       # Sashiko-powered Linux patch series review skill
 ├── build/
 │   └── current/                    # Active out-of-tree build directory (O=)
