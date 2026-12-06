@@ -142,14 +142,15 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
    ```
    - **`To:`**: Primary subsystem maintainer(s), primary subsystem list (e.g., `linux-trace-kernel@vger.kernel.org`), and any key discussion partner addressed directly by an RFC cover letter (e.g., an LPC collaborator).
    - **`Cc:`**: Secondary subsystem maintainers/reviewers (x86, docs, lib, selftests) and relevant open lists (`linux-kernel@vger.kernel.org`, `linux-doc@vger.kernel.org`, `linux-kselftest@vger.kernel.org`). Exclude the patch author.
+   - **Verify Active Addresses**: Do not blindly copy old corporate addresses from historical `Fixes:` commits; check recent git history, `.mailmap`, or UndineD inbox for current addresses (e.g., never use obsolete `tom.zanussi@linux.intel.com` — use `Tom Zanussi <zanussi@kernel.org>`).
 2. **Draft Cover Letter (`.kdev/series/<slug>/cover.md`)**:
    - Line 1: Full cover subject (`[PATCH 0/N] ...` or `[RFC PATCH 0/N] ...`), followed by a blank line, then hard-wrapped (<= 72 chars) ASCII prose:
      - Motivation and context (for RFCs: explicitly state it is an RFC, cite relevant discussions such as LPC, and list concrete specification points seeking feedback).
      - Concise design summary & patch overview.
-     - For `v2+`: include a `Changes in v<N>:` summary right after the intro paragraph. Keep each bullet concise (**at most 3 lines**, <= 72 chars/line), stating *what changed*; place detailed rationales in reply drafts to the previous review emails.
+     - For `v2+`: always include a link to the previous version (`Here is the previous version:\n https://lore.kernel.org/all/<prev-cover-msgid>/`, resolved from `stage-v<N-1>-result.json` or UndineD `Sent`), followed by a `Changes in v<N>:` summary covering **only the delta from `v<N-1>`** (omit older `Changes in v<N-1>:` blocks once the link is present). Keep each bullet concise (**at most 3 lines**, <= 72 chars/line), stating *what changed*; place detailed rationales in reply drafts to the previous review emails.
 3. **Stage via `scripts/series_helper.py stage`**:
    - Pass `--subject-prefix "RFC PATCH"` for RFCs or `"PATCH"` for regular series.
-   - Always pass `--replace-existing` when updating an unsent draft queue for the same `series_key` so stale duplicate drafts are cleanly replaced.
+   - Always pass `--replace-existing` when updating an unsent draft queue for the same `series_key` so stale duplicate drafts are cleanly replaced. Before replacing an existing draft queue, check `get_email` on the saved cover draft in UndineD so any manual edits made by the user are preserved.
    - Never hand-transcribe large patch diffs into LLM JSON arguments; `series_helper.py stage` reads the `git format-patch` files directly from disk and calls `undined --mcp-stdio` byte-for-byte.
 4. **Verify Staged Drafts via UndineD MCP**:
    - Call `undine` MCP `get_email` on the staged cover letter and at least one updated patch to confirm `to_addr`, `cc_addr`, `subject`, `in_reply_to`, raw `\t` indentation, and `Changes in vN:` placement.
@@ -184,7 +185,7 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
    - Separate genuine defects from architectural constraints (e.g., early `setup_arch()` paths running before initrd unpacking) or false positives, and explain clearly what needs a code fix vs. a clarifying code comment vs. a reply.
 3. **Rebuild the Patch Stack Atomically (Detached HEAD)**:
    - Checkout detached at the earliest commit requiring edits (`git -C linux checkout --detach <sha>`).
-   - Apply targeted fixes directly to the responsible patch and amend (`git -C linux commit --amend --no-edit`), preserving original author, date, and human `Signed-off-by:`.
+   - Apply targeted fixes directly to the responsible patch and amend (`git -C linux commit --amend --no-edit`), preserving original author, date, and human `Signed-off-by:`. When inserting a brand-new commit into the stack, pass `--author` matching the series' human `Signed-off-by:` identity (e.g., `Masami Hiramatsu (Google) <mhiramat@kernel.org>`).
    - Replay subsequent commits in order via `git -C linux cherry-pick <sha>`, applying fixes to each affected patch as you go.
    - Add regression tests when appropriate (e.g., `tools/bootconfig/test-bootconfig.sh` or kselftests).
    - Update the branch only after rebuilding cleanly: `git -C linux checkout -B <branch>`.
@@ -229,3 +230,5 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 8. **Over-explaining code diffs in kernel commit messages**: Detail the problem, root cause, and fix intent, but keep the description of *how* it was fixed to 2-3 lines.
 9. **Bundling pre-existing `Fixes:` / `Cc: stable` patches into a feature series**: Split them onto a dedicated `*-fixes` branch and stage separately with `--no-cover` (keeping `base-commit:` inside the `-- ` signature block).
 10. **Writing untested or brute-force reproducers in tracing fix patches**: Always verify `tracefs` reproducers in QEMU on both the unpatched base kernel (`Before:`) and the patched kernel (`Expected:`), and use deterministic triggers (pure `tracefs` or `failslab` `require-start`/`require-end` stacktrace filtering) rather than fragile `fail-nth` loops.
+11. **Omitting the previous-version lore link or repeating older changelogs in `v2+` cover letters**: Always link `https://lore.kernel.org/all/<prev-cover-msgid>/` and include only `Changes in v<N>:` (delta from `v<N-1>`).
+12. **Copying obsolete email addresses from old `Fixes:` commits into `Cc:`**: Verify active addresses before staging (e.g., use `Tom Zanussi <zanussi@kernel.org>`, never `tom.zanussi@linux.intel.com`).
