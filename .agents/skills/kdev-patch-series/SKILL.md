@@ -127,6 +127,7 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 4. **Out-of-Tree Build & Tests (`kdev-build-and-boot`)**:
    - For userspace tools (e.g., `tools/bootconfig`), build and test out-of-tree (`OUTPUT=/tmp/tool-test/`) so `linux/` stays clean, then remove `/tmp/tool-test/`.
    - Build the kernel out-of-tree (`make -C linux O="${PWD}/build/current" -j"$(nproc)" bzImage`) and run relevant QEMU selftests.
+   - For tracing/kernel bug-fix patches with a reproducer, verify the reproducer in QEMU on **both** the unpatched base commit (confirming it fails as described in `Before:`) and the patched branch (confirming it succeeds as described in `Expected:` with clean `dmesg`).
    - Confirm `git -C linux status --porcelain` is empty.
 
 ---
@@ -164,6 +165,12 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
    - Keep `Cc: stable@vger.kernel.org` inside the commit message trailer only (do not add `stable@vger.kernel.org` to the SMTP `Cc:` header).
 3. **Standalone Patch Staging (`--no-cover`)**:
    - When staging a single patch without a cover letter (`--no-cover`), `series_helper.py stage` automatically moves `base-commit:` (and any `prerequisite-patch-id:` lines) inside the `-- ` signature block (e.g., `-- \nAuthor <email>\nbase-commit: <sha>`).
+4. **Tracing Bug-Fix Reproducers (tracefs + Deterministic Method + QEMU Verification)**:
+   - Whenever a tracer/ftrace/tracefs bug fix can be reproduced via `/sys/kernel/tracing`, include a `Reproducer:` block (explicitly listing any required Kconfig options), a `Before:` block showing the observed failure, and an `Expected:` block showing the fixed output in the commit description so maintainers can verify the fix directly (wrap lines <= 75 chars for `checkpatch.pl`).
+   - Always choose the most deterministic, targeted reproduction method:
+     - Prefer pure `tracefs` commands (no fault injection) whenever the error path can be triggered directly (e.g., invalid/unregistered target, instance teardown, conflicting event setup).
+     - When `failslab` fault injection is required, use `CONFIG_FAULT_INJECTION_STACKTRACE_FILTER=y` with `/sys/kernel/debug/failslab/require-start` and `require-end` (derived from sorted `/proc/kallsyms` text symbols around the target function), `ignore-gfp-wait=N`, and `echo 1 > /proc/self/fail-nth` to fault the exact call site in a single shot — avoid brute-force `for n in $(seq 1 N)` `fail-nth` loops that depend on fragile allocation counts.
+   - Never write untested reproducers or guessed outputs into commit messages: run the exact reproducer in QEMU (`kdev-build-and-boot`) on **both** the unpatched base kernel and the patched kernel to verify `Before:` and `Expected:` before staging.
 
 ---
 
@@ -221,3 +228,4 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 7. **Writing lengthy (> 3 line) rationales in `Changes in v<N>:`**: Keep every `Changes in v<N>:` bullet within 3 lines describing only *what changed*, and stage separate inline reply drafts via `write_draft_message` to the previous Sashiko or LKML review emails to explain *why*.
 8. **Over-explaining code diffs in kernel commit messages**: Detail the problem, root cause, and fix intent, but keep the description of *how* it was fixed to 2-3 lines.
 9. **Bundling pre-existing `Fixes:` / `Cc: stable` patches into a feature series**: Split them onto a dedicated `*-fixes` branch and stage separately with `--no-cover` (keeping `base-commit:` inside the `-- ` signature block).
+10. **Writing untested or brute-force reproducers in tracing fix patches**: Always verify `tracefs` reproducers in QEMU on both the unpatched base kernel (`Before:`) and the patched kernel (`Expected:`), and use deterministic triggers (pure `tracefs` or `failslab` `require-start`/`require-end` stacktrace filtering) rather than fragile `fail-nth` loops.
