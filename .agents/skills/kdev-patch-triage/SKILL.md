@@ -28,7 +28,7 @@ This skill triages incoming Linux kernel patches in UndineD's `TODO` folder (whi
 1. **Description-Only Inspection (Never Touch `linux/`)**: Never run `git am`, `b4`, or modify `linux/` during triage. Judge priority strictly from email metadata, cover letters, commit logs, trailers, diffstats, and cached replies.
 2. **Zero SMTP Transmission**: Never send email or draft replies unless the user explicitly asks.
 3. **Zero Deletion / Zero Folder Move**: Never delete, expunge, or move messages out of `TODO`. Because `TODO` mirrors Patchwork assignments, mark completed or superseded threads with `$cl_5` instead of moving them.
-4. **Local Cache Only (No On-Demand IMAP Fetch)**: `TODO` messages are locally cached via Patchwork. Never trigger bulk or on-demand IMAP `FETCH` for unhydrated replies in IMAP folders; when `body_hydrated: false` appears on a reply, surface it as a follow-up note in the triage report.
+4. **Selective On-Demand Hydration via UndineD MCP (`hydrate: true`)**: Start thread discovery and initial scans from the local cache (`hydrate: false`) to avoid unnecessary bulk IMAP traffic on large unrelated RFC threads. Whenever `body_hydrated: false` appears on relevant messages (such as cover letters, co-maintainer replies, Ack/NACK replies, or Sashiko findings needed to judge priority/status), fetch them on demand through UndineD MCP via `get_thread_context(..., hydrate=true)` (up to 20 uncached messages per call) or targeted `get_email(..., hydrate=true, include_diff=false)`. Both use IMAP `BODY.PEEK[]`, preserving unread (`\Seen`) status. Only surface remaining unhydrated replies as follow-up notes when intentionally skipped (e.g., massive unrelated RFC discussions) or when `hydration_error` occurs.
 5. **Explicit Client-Side Tag Exclusion**: `update_email_tags` is a generic tag API without server-side mutual exclusion. Always pass both `add_tags` and `remove_tags` explicitly so `$cl_1`, `$cl_2`, `$cl_3`, and `$cl_5` never overlap on the same thread.
 6. **Never Bypass MCP**: Never mutate UndineD's SQLite database or Maildir files directly. If the connected UndineD MCP server does not yet expose `update_email_tags`, fall back to a read-only triage report and clearly state which MCP tools are missing.
 
@@ -43,8 +43,8 @@ This skill relies on the `undine` MCP server's Phase 1–2 triage extensions:
 | `get_user_identity` | Resolve maintainer email addresses/aliases to exclude self-authored patches. | *(none)* |
 | `list_tags` | Inspect configured color labels (`$cl_1`–`$cl_5`) and current counts in `TODO`. | `folder="TODO"` |
 | `list_threads` | Paginated, series-grouped listing with author exclusion and tag filtering. | `folder`, `exclude_from=["self"]`, `patches_only=true`, `without_tags`, `limit`, `cursor` |
-| `get_thread_context` | Lightweight thread inspection without raw diff hunks and without folder duplicates. | `message_id`, `include_diff=false`, `deduplicate=true` |
-| `get_email` | Lightweight single-message inspection when needed. | `message_id`, `include_diff=false` |
+| `get_thread_context` | Lightweight thread inspection without raw diff hunks and without folder duplicates; supports opt-in `hydrate=true` (IMAP `BODY.PEEK[]`, up to 20 uncached messages/call). | `message_id`, `include_diff=false`, `deduplicate=true`, `hydrate` |
+| `get_email` | Lightweight single-message inspection or targeted hydration of an uncached reply via `hydrate=true` (IMAP `BODY.PEEK[]`). | `message_id`, `include_diff=false`, `hydrate` |
 | `update_email_tags` | Generic tag add/remove across a message or thread; defaults to all folder copies sharing the `Message-ID` (and queues IMAP sync for IMAP copies). | `message_ids`, `scope="thread"`, `add_tags`, `remove_tags`, `folder=null`, `dry_run` |
 
 *Fallback note*: If `list_threads` is unavailable on an intermediate Phase 1 server, fall back to `list_recent_emails(folder="TODO", exclude_from=["self"], without_tags=[...], limit=100)` and group by thread client-side.
@@ -127,7 +127,7 @@ Assign **exactly one** tag from `{ $cl_1, $cl_2, $cl_3, $cl_5 }` per thread:
    - Trailers (`Fixes:`, `Cc: stable`, `Reported-by:`, `Reviewed-by:`, `Acked-by:`)
    - Diffstat (target files/subsystems and change size)
    - Cached replies (maintainer pickup/review comments, Sashiko AI findings, follow-up pings)
-   - Any replies with `body_hydrated: false`: record `(sender, date, id)` so the user knows an uncached IMAP reply exists.
+   - Any replies with `body_hydrated: false`: for actionable threads (P1/P2, cover letters, co-maintainer replies, or Sashiko reviews that may change priority or Done/Superseded status), hydrate them on demand via UndineD MCP using `get_email(message_id=<id>, hydrate=true, include_diff=false)` (or `get_thread_context(..., hydrate=true)` when the thread has <= 20 uncached messages). For intentionally skipped bulk RFC replies or failed hydrations (`hydration_error`), record `(sender, date, id)` in the report.
 3. Do **not** fetch full diffs (`include_diff: true`) unless a patch's commit message is completely ambiguous and checking a small diff clarifies severity.
 
 ### Step 4: Apply Priority / Status Tags (`update_email_tags`)
@@ -159,7 +159,7 @@ Output a concise summary organized into four sections—**P1 (`$cl_1`)**, **P2 (
 
 - Counts: total scanned threads, excluded self-authored count, skipped already-tagged count, newly tagged counts per bucket, and IMAP sync queue count.
 - Per-bucket Markdown table: `DB ID(s)` | `Date` | `Author` | `Subject & Rationale` (1–2 lines explaining severity, trailers, and current thread status).
-- **Unhydrated Replies Callout**: Explicitly list any P1/P2 threads that had `body_hydrated: false` replies (e.g., from co-maintainers) so the user can check them in UndineD Web UI.
+- **Unhydrated Replies Callout**: Summarize key findings from any replies hydrated via UndineD MCP, and list any remaining unhydrated replies (e.g., intentionally skipped large RFC threads or `hydration_error`) if present.
 
 ---
 
@@ -169,6 +169,6 @@ Output a concise summary organized into four sections—**P1 (`$cl_1`)**, **P2 (
 2. **Omitting `include_diff: false`**: Downloading full raw diffs for multi-patch series wastes context tokens and slows down triage.
 3. **Restricting `folder: "TODO"` by default**: Prevents tag propagation to the matching `Message-ID` copy in IMAP folders; leave `folder` unset (`null`) unless explicitly asked otherwise.
 4. **Missing superseded `v1` series**: Failing to compare subjects/authors across threads in `TODO` can leave an obsolete `v1` tagged P1/P2 instead of `$cl_5`.
-5. **Silently ignoring `body_hydrated: false` replies**: Unhydrated replies in IMAP folders may contain a co-maintainer's Ack/NACK or merge notice—always mention them in the report.
+5. **Silently ignoring `body_hydrated: false` replies**: Unhydrated replies in IMAP folders may contain a co-maintainer's Ack/NACK, Sashiko finding, or merge notice—hydrate relevant ones via UndineD MCP (`hydrate: true`, using `BODY.PEEK[]`) during triage, and note any intentionally skipped bulk threads or hydration errors.
 6. **Applying patches or editing `linux/`**: Triage is strictly read-only with respect to the kernel tree.
 7. **Trying to move or delete emails**: `TODO` mirrors Patchwork assignments; mark finished items with `$cl_5` instead.

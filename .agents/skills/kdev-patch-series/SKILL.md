@@ -179,7 +179,7 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 
 1. **Fetch Feedback**:
    - From `sashiko.dev`: run `series_helper.py fetch-sashiko "<url-or-msgid>" --output .kdev/series/<slug>/sashiko-v<N-1>.json` and read the saved JSON.
-   - From LKML replies in UndineD: use `undine` MCP `search_emails` and `get_thread_context`.
+   - From LKML replies in UndineD: use `undine` MCP `search_emails` and `get_thread_context` (passing `"hydrate": true`, or targeted `get_email(..., hydrate=true, include_diff=false)` on large threads, when replies have `body_hydrated: false`).
 2. **Verify Every Finding Against `linux/`**:
    - Read the exact functions, callers, and Kconfig guards in `linux/`.
    - Separate genuine defects from architectural constraints (e.g., early `setup_arch()` paths running before initrd unpacking) or false positives, and explain clearly what needs a code fix vs. a clarifying code comment vs. a reply.
