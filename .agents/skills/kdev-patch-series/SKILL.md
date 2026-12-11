@@ -24,7 +24,7 @@ This skill standardizes the end-to-end lifecycle of submitting a Linux kernel pa
 2. **Zero `linux/` Tree Pollution**: Keep all cover letters, `format-patch` files, notes JSONs, and review reports outside `linux/` under `.kdev/series/<slug>/` or `/tmp/`.
 3. **Zero Stray Non-ASCII Characters**: Never stage patches or cover letters containing stray typographic Unicode (such as `U+2014` em-dash, `U+2013` en-dash, smart quotes, or `U+00A0` NBSP), which violates ASCII-only kernel style and disables SideDiff in UndineD.
 4. **Fix Valid Local Sashiko Findings Before LKML Posting**: Public `sashiko.dev` automatically reviews LKML submissions. Always run local `linux-sashiko-review` before staging and fix every verified defect so upstream Sashiko stays clean.
-5. **DCO & AI Coding Assistant Rules (`linux/Documentation/process/coding-assistants.rst`)**: Never add AI `Signed-off-by:` or `Assisted-by:` trailers. When amending a human author's commits, preserve their author/date/`Signed-off-by:` metadata and ask them to review the updated diff before sending.
+5. **DCO & AI Coding Assistant Rules (`linux/Documentation/process/coding-assistants.rst`)**: Never add AI `Signed-off-by:` or `Assisted-by:` trailers, and never add a human's `Signed-off-by:` on commits authored or modified (code or commit message) by AI. Preserve existing human `Signed-off-by:` only on untouched commits; for any AI-created or AI-edited commits, leave `Signed-off-by:` absent and remind the human developer to review and sign off before sending in UndineD.
 
 ---
 
@@ -142,12 +142,12 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
    ```
    - **`To:`**: Primary subsystem maintainer(s), primary subsystem list (e.g., `linux-trace-kernel@vger.kernel.org`), and any key discussion partner addressed directly by an RFC cover letter (e.g., an LPC collaborator).
    - **`Cc:`**: Secondary subsystem maintainers/reviewers (x86, docs, lib, selftests) and relevant open lists (`linux-kernel@vger.kernel.org`, `linux-doc@vger.kernel.org`, `linux-kselftest@vger.kernel.org`). Exclude the patch author.
+   - **Per-Patch `extra_cc` for Treewide/Arch-Specific Patches**: When only specific patches touch multiple architectures (e.g., an `arch/*/` cleanup patch), avoid spamming unrelated arch lists on the entire series; attach `linux-arch@vger.kernel.org` and relevant arch lists via `extra_cc` only on the cover letter (`0/N`) and the specific patch(es).
    - **Verify Active Addresses**: Do not blindly copy old corporate addresses from historical `Fixes:` commits; check recent git history, `.mailmap`, or UndineD inbox for current addresses (e.g., never use obsolete `tom.zanussi@linux.intel.com` — use `Tom Zanussi <zanussi@kernel.org>`).
 2. **Draft Cover Letter (`.kdev/series/<slug>/cover.md`)**:
    - Line 1: Full cover subject (`[PATCH 0/N] ...` or `[RFC PATCH 0/N] ...`), followed by a blank line, then hard-wrapped (<= 72 chars) ASCII prose:
-     - Motivation and context (for RFCs: explicitly state it is an RFC, cite relevant discussions such as LPC, and list concrete specification points seeking feedback).
-     - Concise design summary & patch overview.
-     - For `v2+`: always include a link to the previous version (`Here is the previous version:\n https://lore.kernel.org/all/<prev-cover-msgid>/`, resolved from `stage-v<N-1>-result.json` or UndineD `Sent`), followed by a `Changes in v<N>:` summary covering **only the delta from `v<N-1>`** (omit older `Changes in v<N-1>:` blocks once the link is present). Keep each bullet concise (**at most 3 lines**, <= 72 chars/line), stating *what changed*; place detailed rationales in reply drafts to the previous review emails.
+     - **v1 / RFC**: It is fine to be thorough (even somewhat verbose) with motivation, background context, design overview, and per-patch summaries (for RFCs: explicitly state it is an RFC, cite relevant discussions such as LPC, and list concrete specification points seeking feedback).
+     - **v2+**: Always include a link to the previous version (`Here is the previous version:\n https://lore.kernel.org/all/<prev-cover-msgid>/`, resolved from `stage-v<N-1>-result.json` or UndineD `Sent`), followed by a `Changes in v<N>:` summary covering **only the delta from `v<N-1>`** (omit older `Changes in v<N-1>:` blocks once the link is present). Because reviewers can follow the archive link for full background, `v2+` cover letters should stay concise and focus on the delta rather than repeating detailed patch-by-patch explanations. Keep each bullet concise (**at most 3 lines**, <= 72 chars/line), stating *what changed*; place detailed rationales in reply drafts to the previous review emails.
 3. **Stage via `scripts/series_helper.py stage`**:
    - Pass `--subject-prefix "RFC PATCH"` for RFCs or `"PATCH"` for regular series.
    - Always pass `--replace-existing` when updating an unsent draft queue for the same `series_key` so stale duplicate drafts are cleanly replaced. Before replacing an existing draft queue, check `get_email` on the saved cover draft in UndineD so any manual edits made by the user are preserved.
@@ -158,12 +158,13 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 
 ### Kernel Patch Commit Message & Standalone Fix Rules
 
-1. **Commit Message Structure (Why Detailed, How Concise)**:
-   - Explain *what problem occurs*, *why it happens* (root cause / failure path), and the *intent of the fix* thoroughly.
-   - Keep *how the fix is implemented* to **2-3 concise lines** — do not narrate the code diff line-by-line (the patch itself already shows the code).
-2. **Split Pre-Existing Bug Fixes from Feature Series**:
-   - When review or verification uncovers a pre-existing upstream bug fix (needing `Fixes:` and `Cc: stable@vger.kernel.org` and targeting a `*-fixes` branch such as `linux-trace/trace/fixes`), split it onto its own standalone fix branch rather than bundling it into a feature series, since fixes and features follow different merge timelines.
-   - Keep `Cc: stable@vger.kernel.org` inside the commit message trailer only (do not add `stable@vger.kernel.org` to the SMTP `Cc:` header).
+1. **Commit Message Structure (Why Clear, How Concise — Let the Code Speak)**:
+   - Explain *what problem occurs*, *why it happens* (root cause / failure path), and the *intent of the fix* clearly.
+   - Keep *how the fix is implemented* concise (**2-3 lines**): the diff itself already explains the implementation, so avoid pasting code snippets from the patch or writing nested bullet lists that narrate every branch of the code change.
+2. **Stable Tagging & Patch Ordering (`Fixes:` / `Cc: stable@vger.kernel.org`)**:
+   - For bug fixes affecting earlier kernel releases, include `Fixes:` and `Cc: stable@vger.kernel.org` in the commit message trailer area only (never add `stable@vger.kernel.org` to the SMTP `Cc:` header).
+   - When review or verification uncovers an unrelated pre-existing upstream bug fix targeting a `*-fixes` branch (such as `linux-trace/trace/fixes`), split it onto its own standalone fix branch rather than bundling it into a feature series, since fixes and features follow different merge timelines.
+   - When a bug-fix series also includes follow-up cleanups or optimizations, always order **bug-fix patches first (`1..K`)** (with `Fixes:` and `Cc: stable@vger.kernel.org`) and **follow-up cleanups/optimizations last (`K+1..N`)** so stable backports do not depend on non-fix patches, and state this split clearly in the cover letter.
 3. **Standalone Patch Staging (`--no-cover`)**:
    - When staging a single patch without a cover letter (`--no-cover`), `series_helper.py stage` automatically moves `base-commit:` (and any `prerequisite-patch-id:` lines) inside the `-- ` signature block (e.g., `-- \nAuthor <email>\nbase-commit: <sha>`).
 4. **Tracing Bug-Fix Reproducers (tracefs + Deterministic Method + QEMU Verification)**:
@@ -185,13 +186,16 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
    - Separate genuine defects from architectural constraints (e.g., early `setup_arch()` paths running before initrd unpacking) or false positives, and explain clearly what needs a code fix vs. a clarifying code comment vs. a reply.
 3. **Rebuild the Patch Stack Atomically (Detached HEAD)**:
    - Checkout detached at the earliest commit requiring edits (`git -C linux checkout --detach <sha>`).
-   - Apply targeted fixes directly to the responsible patch and amend (`git -C linux commit --amend --no-edit`), preserving original author, date, and human `Signed-off-by:`. When inserting a brand-new commit into the stack, pass `--author` matching the series' human `Signed-off-by:` identity (e.g., `Masami Hiramatsu (Google) <mhiramat@kernel.org>`).
+   - Apply targeted fixes directly to the responsible patch and amend, preserving the original author/date. For any commit whose code or commit message was modified by AI (or any newly inserted commit, using `--author` matching the human submitter), do **not** add or keep a human `Signed-off-by:` trailer — leave it for the human to review and sign off before sending.
    - Replay subsequent commits in order via `git -C linux cherry-pick <sha>`, applying fixes to each affected patch as you go.
    - Add regression tests when appropriate (e.g., `tools/bootconfig/test-bootconfig.sh` or kselftests).
    - Update the branch only after rebuilding cleanly: `git -C linux checkout -B <branch>`.
 4. **Re-Run All Phase 2 Gates**:
    - Re-run `check-ascii`, `checkpatch.pl`, build/unit/QEMU tests, AND **re-run `linux-sashiko-review`** on the updated series. Fix any newly surfaced valid findings before staging!
 5. **Prepare Per-Patch `Changes in v<N>:` Notes (`.kdev/series/<slug>/v<N>-notes.json`)**:
+   - **What to Record vs. Omit**:
+     - **Record**: code changes, code-comment updates, and **commit message rewrites/tightening** (e.g., `Tighten the commit description.`).
+     - **Omit**: trailer-only metadata additions such as adding `Cc: stable@vger.kernel.org`, `Fixes:`, or review tags.
    - **Brevity Rule (`<= 3 lines per bullet`)**: Every `Changes in v<N>:` bullet (in both per-patch notes and the cover letter) MUST be **at most 3 lines** (<= 72 chars/line) and state concisely *what changed*. Do **not** embed long root-cause analyses or design rationales inside `Changes in v<N>:` — put those explanations in reply drafts to the previous Sashiko/LKML review emails (Step 7).
    - For fresh series, keep Git commit messages clean (do **not** embed `---\nChanges in vN:` inside Git commit messages) and create a JSON map keyed by 1-based patch index containing concise bullets only for patches modified in `v<N>`:
      ```json
@@ -226,9 +230,10 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 4. **Running `get_maintainer.pl` without `--nogit --nogit-fallback` on large series**: Scanning full kernel git history across 20+ files can stall for minutes; pass `--nogit --nogit-fallback` for fast MAINTAINERS resolution.
 5. **Embedding `---` / `Changes in vN:` inside Git commit messages**: Inject per-patch changelogs after `---` at `format-patch` staging time via `--notes-json` instead so the Git commits themselves remain clean.
 6. **Ignoring `Low` local Sashiko findings**: Public `sashiko.dev` reviews every LKML post automatically; fixing valid local findings upfront avoids avoidable v2/v3 churn.
-7. **Writing lengthy (> 3 line) rationales in `Changes in v<N>:`**: Keep every `Changes in v<N>:` bullet within 3 lines describing only *what changed*, and stage separate inline reply drafts via `write_draft_message` to the previous Sashiko or LKML review emails to explain *why*.
-8. **Over-explaining code diffs in kernel commit messages**: Detail the problem, root cause, and fix intent, but keep the description of *how* it was fixed to 2-3 lines.
-9. **Bundling pre-existing `Fixes:` / `Cc: stable` patches into a feature series**: Split them onto a dedicated `*-fixes` branch and stage separately with `--no-cover` (keeping `base-commit:` inside the `-- ` signature block).
+7. **Writing lengthy (> 3 line) rationales or noisy trailer edits in `Changes in v<N>:`**: Keep every `Changes in v<N>:` bullet within 3 lines describing *what changed* (code, comments, or commit-description rewrites). Omit trailer-only additions like `Cc: stable@vger.kernel.org`, and stage separate inline reply drafts via `write_draft_message` to the previous Sashiko or LKML review emails to explain *why*.
+8. **Over-explaining code diffs in kernel commit messages**: Detail the problem, root cause, and fix intent, but let the patch code speak for *how* it is implemented (2-3 concise lines; avoid pasting diff code snippets or nested implementation bullets).
+9. **Ordering cleanups/optimizations before bug fixes (or bundling unrelated fixes into feature series)**: Always put `Fixes:` / `Cc: stable@vger.kernel.org` bug fixes first (`1..K`) and follow-up cleanups/optimizations after (`K+1..N`) so stable backports apply cleanly; split unrelated pre-existing fixes onto a dedicated `*-fixes` branch (`--no-cover`, keeping `base-commit:` inside the `-- ` signature block).
 10. **Writing untested or brute-force reproducers in tracing fix patches**: Always verify `tracefs` reproducers in QEMU on both the unpatched base kernel (`Before:`) and the patched kernel (`Expected:`), and use deterministic triggers (pure `tracefs` or `failslab` `require-start`/`require-end` stacktrace filtering) rather than fragile `fail-nth` loops.
-11. **Omitting the previous-version lore link or repeating older changelogs in `v2+` cover letters**: Always link `https://lore.kernel.org/all/<prev-cover-msgid>/` and include only `Changes in v<N>:` (delta from `v<N-1>`).
+11. **Repeating verbose background in `v2+` cover letters or omitting the previous-version lore link**: Detailed/verbose cover letters are fine for `v1` / `RFC`, but for `v2+` always link `https://lore.kernel.org/all/<prev-cover-msgid>/` and keep the cover letter focused concisely on `Changes in v<N>:` (delta from `v<N-1>`).
 12. **Copying obsolete email addresses from old `Fixes:` commits into `Cc:`**: Verify active addresses before staging (e.g., use `Tom Zanussi <zanussi@kernel.org>`, never `tom.zanussi@linux.intel.com`).
+13. **Spamming arch mailing lists across all patches when only one patch is treewide**: Put `linux-arch@vger.kernel.org` and arch lists in `extra_cc` only on the cover letter (`0/N`) and the specific treewide patch(es).
