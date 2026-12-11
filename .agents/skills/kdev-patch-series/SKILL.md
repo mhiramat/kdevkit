@@ -193,18 +193,19 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 4. **Re-Run All Phase 2 Gates**:
    - Re-run `check-ascii`, `checkpatch.pl`, build/unit/QEMU tests, AND **re-run `linux-sashiko-review`** on the updated series. Fix any newly surfaced valid findings before staging!
 5. **Prepare Per-Patch `Changes in v<N>:` Notes (`.kdev/series/<slug>/v<N>-notes.json`)**:
+   - **Preserve Cumulative Per-Patch History**: Unlike the cover letter (which only needs the latest `Changes in v<N>:` delta plus the lore link to `v<N-1>`), **per-patch changelogs after `---` MUST preserve prior versions' `Changes in v<k>:` history** (newest first: `Changes in v<N>:` -> `Changes in v<N-1>:` -> ... -> `Changes in v2:`) unless the user explicitly asks to trim them. Even if a patch is untouched in `v<N>`, carry forward its existing `Changes in v<k>:` blocks from `v<N-1>` so reviewers inspecting an individual patch do not miss earlier changes.
    - **What to Record vs. Omit**:
      - **Record**: code changes, code-comment updates, and **commit message rewrites/tightening** (e.g., `Tighten the commit description.`).
      - **Omit**: trailer-only metadata additions such as adding `Cc: stable@vger.kernel.org`, `Fixes:`, or review tags.
    - **Brevity Rule (`<= 3 lines per bullet`)**: Every `Changes in v<N>:` bullet (in both per-patch notes and the cover letter) MUST be **at most 3 lines** (<= 72 chars/line) and state concisely *what changed*. Do **not** embed long root-cause analyses or design rationales inside `Changes in v<N>:` — put those explanations in reply drafts to the previous Sashiko/LKML review emails (Step 7).
-   - For fresh series, keep Git commit messages clean (do **not** embed `---\nChanges in vN:` inside Git commit messages) and create a JSON map keyed by 1-based patch index containing concise bullets only for patches modified in `v<N>`:
+   - For fresh series, keep Git commit messages clean (do **not** embed `---\nChanges in vN:` inside Git commit messages) and create a JSON map keyed by 1-based patch index containing the full cumulative changelog block (newest version first) for every patch that has any `v2..v<N>` history:
      ```json
      {
-       "1": " - Track each open brace's source position in open_brace_pos[]...",
-       "2": " - Fall back to index 0 in setup_boot_config() under CONFIG_BOOT_CONFIG_FORCE=y..."
+       "1": "Changes in v3:\n - Tighten the commit description.\n\nChanges in v2:\n - Track each open brace's source position in open_brace_pos[]...",
+       "2": "Changes in v2:\n - Fall back to index 0 in setup_boot_config() under CONFIG_BOOT_CONFIG_FORCE=y..."
      }
      ```
-     `series_helper.py stage --version <N> --notes-json ...` automatically injects `Changes in v<N>:` right after `---` (between `Signed-off-by:` and the diffstat), so `git am` strips it cleanly while LKML reviewers and Sashiko see exact per-patch deltas.
+     `series_helper.py stage --version <N> --notes-json ...` automatically preserves blocks starting with `Changes in v<k>:` (or wraps bare bullets with `Changes in v<N>:`) and injects them right after `---` (between trailers and the diffstat), so `git am` strips them cleanly while LKML reviewers and Sashiko see each patch's full revision history.
    - If a long-running branch already stores historical `---\nChanges in v<k>:` sections inside Git commit messages (e.g., migrated from StGit), prepend the concise `Changes in v<N>:` entries consistently and omit `--notes-json` during staging to avoid duplicate sections.
 6. **Stage `v<N>` as a Fresh Top-Level Thread**:
    - Per LKML convention, post `v2+` as a new top-level thread (omit `--in-reply-to`) with `--version <N>` and `series_key "<branch>:v<N>"`.
@@ -237,3 +238,4 @@ Run **all** gates before staging `v1` and again before staging every `v2..vN`:
 11. **Repeating verbose background in `v2+` cover letters or omitting the previous-version lore link**: Detailed/verbose cover letters are fine for `v1` / `RFC`, but for `v2+` always link `https://lore.kernel.org/all/<prev-cover-msgid>/` and keep the cover letter focused concisely on `Changes in v<N>:` (delta from `v<N-1>`).
 12. **Copying obsolete email addresses from old `Fixes:` commits into `Cc:`**: Verify active addresses before staging (e.g., use `Tom Zanussi <zanussi@kernel.org>`, never `tom.zanussi@linux.intel.com`).
 13. **Spamming arch mailing lists across all patches when only one patch is treewide**: Put `linux-arch@vger.kernel.org` and arch lists in `extra_cc` only on the cover letter (`0/N`) and the specific treewide patch(es).
+14. **Dropping earlier `Changes in v<k>:` history from individual patches in `v3+`**: Only the cover letter trims older changelogs (relying on the lore link); always carry forward prior `Changes in v<k>:` entries (newest first) after `---` on each individual patch unless the user explicitly asks to drop them.

@@ -330,7 +330,7 @@ def parse_formatted_patch(
         if pos < 0:
             raise RuntimeError(f"Could not find '---' separator in {path}")
         note_block = v_note.rstrip("\n")
-        if not note_block.startswith(f"Changes in v{version}:"):
+        if not re.match(r"^Changes in v\d+:", note_block):
             note_block = f"Changes in v{version}:\n{note_block}"
         body = body[: pos + len(marker)] + note_block + "\n\n" + body[pos + len(marker) :]
 
