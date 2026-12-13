@@ -61,6 +61,16 @@ in the local **UndineD** Maildir `Drafts` folder via the `undine` MCP server.
    ```bash
    git -C linux tag -l --sort=-creatordate | head -n 20
    ```
+5. **Verify against `origin/master` and the public remote branch (Fast-Forward & Already-Merged Check)**:
+   - Always check `origin/master` (not just the latest `-rc` tag) so commits already merged upstream in an earlier PR are not duplicated:
+     ```bash
+     PUBLIC_URL="${PUBLIC_REPO_URL:-git://git.kernel.org/pub/scm/linux/kernel/git/trace/linux-trace.git}"
+     REMOTE_TIP="$(git ls-remote "${PUBLIC_URL}" "refs/heads/${BRANCH}" | awk '{print $1}')"
+     ```
+     *(Use the read-only `git://` public URL for `ls-remote` to avoid SSH passphrase prompts.)*
+   - If `${REMOTE_TIP}` is non-empty:
+     - Check whether `${REMOTE_TIP}` is already an ancestor of `origin/master` (`git -C linux merge-base --is-ancestor "${REMOTE_TIP}" origin/master`). If so, and `${BRANCH}` is still based on an older `-rc` tag that duplicates those commits, flag this before drafting and offer to rebase `${BRANCH}` onto `origin/master` (dropping already-merged patches).
+     - Check whether `${BRANCH}` is a fast-forward from `${REMOTE_TIP}` (`git -C linux merge-base --is-ancestor "${REMOTE_TIP}" "${BRANCH}"`). Maintainer branches should avoid force-push; if it is non-fast-forward, warn the user before creating the tag or PR draft.
 
 ---
 
@@ -72,18 +82,24 @@ Draft the annotated tag message following kernel maintainer conventions:
   - `fixes` cadence: `<Subsystem> fixes for <version>:` (e.g. `Probes fixes for v6.15-rc6:`)
   - `for-next` / merge-window cadence: `<Subsystem> updates for <version>:` (e.g. `Probes updates for v6.16:`)
 - **Grouping & Summaries**:
-  - Group bullet points by functionality or subsystem prefix (e.g. `- kprobes: ...`, `- fprobe: ...`, `- init/bootconfig: ...`).
-  - Provide 2–3 concise lines per logical change explaining **what the problem/need was** and **what changed and why**.
+  - Group top-level bullet points by series or functionality (`- <subsystem>: ...`).
+  - For a **single-patch** entry, provide 2–3 concise lines explaining **what the problem/need was** and **what changed and why**.
+  - For a **multi-patch series** (2+ related commits), list each individual patch as a sub-item (`  * ...`) with a 1–2 line summary so every commit in the PR is explicitly accounted for.
 - **Line Width**: Hard-wrap all prose lines to **75 columns or fewer**.
 
 #### Reference Format Example
 ```text
-Bootconfig fixes for v7.4-rc1:
+Probes fixes for v7.4-rc7:
 
-- init/bootconfig: Pass init arguments in documented order
-  Parse extra_init_args before command-line init arguments in
-  start_kernel(). This ensures command-line options take precedence over
-  bootconfig, matching the documented order and saved command line.
+- x86/kprobes: Fix boundary check in insn_jump_into_range()
+  Treat the overwritten jump region as half-open [start, start + len) so
+  a branch target at probe + JMP32_INSN_SIZE does not falsely prevent
+  kprobe jump optimization.
+
+- fprobe: Use unique IDs on the shadow stack instead of pointers
+  * Identify fprobes by a unique per-registration ID on the fgraph shadow
+    stack to avoid calling a wrong or NULL exit_handler on memory reuse.
+  * Remove the now-unused arch and asm-generic asm/fprobe.h headers.
 ```
 
 > [!IMPORTANT]
@@ -114,9 +130,9 @@ Once the user approves (or if an approved signed tag already points to `HEAD` an
    git -C linux cat-file tag "<tag-name>"
    rm -f "/tmp/tag-msg-<tag-name>.txt"
    ```
-4. Check whether the tag is already pushed to the public remote (read-only check; **do not push automatically**):
+4. Check whether the tag is already pushed to the public remote (read-only check via `git://` to avoid SSH prompts; **do not push automatically**):
    ```bash
-   git -C linux ls-remote origin "refs/tags/<tag-name>"
+   git ls-remote "${PUBLIC_URL}" "refs/tags/<tag-name>"
    ```
 
 ---
@@ -159,7 +175,7 @@ Run the bundled [`scripts/make-linus-pull`](./scripts/make-linus-pull) script:
    - `body`: full pull request body with signature
    - `tags`: `["PR-Draft"]`
 4. Report the returned `draft_id`, `message_id`, `maildir_path`, and `web_url` to the user, and remind them:
-   - Push the signed tag (`git -C linux push <remote> <tag-name>`) if `ls-remote` showed it is not yet published.
+   - Push the branch and signed tag (`git -C linux push <remote> <branch> <tag-name>`) if `ls-remote` showed it is not yet published.
    - Review and manually send the draft in the UndineD Web UI (`web_url`).
 
 ---
@@ -176,4 +192,5 @@ To trigger this workflow directly from VSCode's **`kdev: Run Pull Request Skill`
 2. **Skipping the Review Checkpoint**: Never run `git tag -s` before the user approves the drafted tag description.
 3. **Line Width Exceeding 75 Columns**: Wrap tag message prose to <= 75 columns.
 4. **Calling Deprecated `write_draft_message` for Standalone PRs**: Always use `create_mail_draft` so `to`/`cc` arrays, `PR-Draft` tags, and raw `\t` diff tabs are handled cleanly.
-5. **Forgetting to Check Remote Push Status**: Remind the user if the signed tag has not yet been pushed to the public Git tree before they click Send in UndineD.
+5. **Forgetting to Check Remote Push Status**: Remind the user if the branch or signed tag has not yet been pushed to the public Git tree before they click Send in UndineD.
+6. **Checking Only the Latest `-rc` Tag Instead of `origin/master`**: Earlier fixes PRs may already be merged into `origin/master` even if they are not in the latest `-rc` tag. Always check `origin/master` and public-remote fast-forward status in Step 1 before drafting or tagging.
